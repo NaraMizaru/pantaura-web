@@ -542,6 +542,9 @@ paths:
             tags: [Incidents]
             summary: Daftar insiden bencana (terpaginasi)
             description: Mengembalikan daftar insiden bencana publik dengan paginasi. Insiden berstatus `rejected` tidak disertakan.
+            security:
+                - {}
+                - bearerAuth: []
             parameters:
                 - name: status
                   in: query
@@ -608,6 +611,9 @@ paths:
             tags: [Incidents]
             summary: Daftar marker insiden untuk peta
             description: Mengembalikan daftar ringkas insiden aktif untuk ditampilkan sebagai marker di peta. Insiden berstatus `rejected` tidak disertakan.
+            security:
+                - {}
+                - bearerAuth: []
             parameters:
                 - name: status
                   in: query
@@ -643,6 +649,9 @@ paths:
             tags: [Incidents]
             summary: Detail insiden bencana
             description: Mengembalikan detail lengkap satu insiden beserta laporan terkait, pengajuan resolusi, dan riwayat perubahan status. Mengembalikan 404 jika insiden tidak ada atau berstatus `rejected`.
+            security:
+                - {}
+                - bearerAuth: []
             parameters:
                 - name: incident
                   in: path
@@ -911,6 +920,9 @@ paths:
             tags: [Incidents]
             summary: Deteksi insiden aktif terdekat (auto-suggest duplikat)
             description: Mengembalikan insiden aktif di sekitar koordinat `lat`/`lng` dalam radius tertentu (default 500 meter, maksimal 5000 meter).
+            security:
+                - {}
+                - bearerAuth: []
             parameters:
                 - name: lat
                   in: query
