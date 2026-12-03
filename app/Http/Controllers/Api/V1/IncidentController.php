@@ -28,6 +28,7 @@ class IncidentController extends Controller
             : null;
         $typeFilter = $request->query('type');
         $activeType = is_string($typeFilter) ? DisasterType::tryFrom($typeFilter) : null;
+        $user = $request->user('sanctum');
 
         $incidents = Incident::query()
             ->publiclyVisible()
@@ -38,10 +39,34 @@ class IncidentController extends Controller
             )
             ->when($activeType !== null, fn ($q) => $q->where('disaster_type', $activeType->value))
             ->withCount(['reports', 'confirmations'])
+            ->when(
+                $user !== null,
+                fn ($q) => $q->withExists([
+                    'confirmations as is_confirmed' => fn ($sub) => $sub->where('user_id', $user->id),
+                ])
+            )
             ->latest()
             ->paginate(15);
 
-        return IncidentResource::collection($incidents);
+        $statusCounts = Incident::query()
+            ->publiclyVisible()
+            ->when($activeType !== null, fn ($q) => $q->where('disaster_type', $activeType->value))
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $resolvedCount = (int) ($statusCounts[IncidentStatus::Resolved->value] ?? 0);
+        $activeCount = (int) $statusCounts->sum() - $resolvedCount;
+
+        return IncidentResource::collection($incidents)->additional([
+            'status_counts' => [
+                'all' => $activeCount,
+                'unverified' => (int) ($statusCounts[IncidentStatus::Unverified->value] ?? 0),
+                'verified' => (int) ($statusCounts[IncidentStatus::Verified->value] ?? 0),
+                'resolution_submitted' => (int) ($statusCounts[IncidentStatus::ResolutionSubmitted->value] ?? 0),
+                'resolved' => $resolvedCount,
+            ],
+        ]);
     }
 
     public function map(Request $request): JsonResponse
@@ -54,6 +79,7 @@ class IncidentController extends Controller
             : null;
         $typeFilter = $request->query('type');
         $activeType = is_string($typeFilter) ? DisasterType::tryFrom($typeFilter) : null;
+        $user = $request->user('sanctum');
 
         $incidents = Incident::query()
             ->publiclyVisible()
@@ -64,6 +90,12 @@ class IncidentController extends Controller
             )
             ->when($activeType !== null, fn ($q) => $q->where('disaster_type', $activeType->value))
             ->withCount(['reports', 'confirmations'])
+            ->when(
+                $user !== null,
+                fn ($q) => $q->withExists([
+                    'confirmations as is_confirmed' => fn ($sub) => $sub->where('user_id', $user->id),
+                ])
+            )
             ->latest()
             ->get(['id', 'title', 'disaster_type', 'urgent_needs', 'latitude', 'longitude', 'address', 'status', 'created_at']);
 
@@ -83,6 +115,7 @@ class IncidentController extends Controller
 
         $type = isset($validated['type']) ? DisasterType::tryFrom((string) $validated['type']) : null;
         $radiusMeters = (int) ($validated['radius'] ?? 500);
+        $user = $request->user('sanctum');
 
         $candidates = $incidentService->findNearbyCandidates(
             latitude: (float) $validated['lat'],
@@ -92,19 +125,31 @@ class IncidentController extends Controller
         );
 
         $candidates->loadCount(['reports', 'confirmations']);
+        if ($user !== null) {
+            $candidates->loadExists([
+                'confirmations as is_confirmed' => fn ($sub) => $sub->where('user_id', $user->id),
+            ]);
+        }
 
         return response()->json([
             'data' => IncidentResource::collection($candidates),
         ]);
     }
 
-    public function show(Incident $incident): JsonResponse
+    public function show(Request $request, Incident $incident): JsonResponse
     {
         if (! $incident->status->isPubliclyVisible()) {
             abort(404);
         }
 
+        $user = $request->user('sanctum');
+
         $incident->loadCount(['reports', 'confirmations']);
+        if ($user !== null) {
+            $incident->loadExists([
+                'confirmations as is_confirmed' => fn ($sub) => $sub->where('user_id', $user->id),
+            ]);
+        }
         $incident->load([
             'reports.reporter:id,name',
             'reports.media',

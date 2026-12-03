@@ -278,3 +278,95 @@ test('citizen receives geofence alert when an incident in watch area becomes ver
         ->postJson("/api/v1/alerts/{$alertId}/read")
         ->assertOk();
 });
+
+test('incidents index returns status_counts per status and excludes rejected', function () {
+    Incident::factory()->create(['status' => IncidentStatus::Unverified, 'disaster_type' => DisasterType::Flood]);
+    Incident::factory()->verified()->create(['disaster_type' => DisasterType::Flood]);
+    Incident::factory()->verified()->create(['disaster_type' => DisasterType::Earthquake]);
+    Incident::factory()->create(['status' => IncidentStatus::ResolutionSubmitted, 'disaster_type' => DisasterType::Flood]);
+    Incident::factory()->resolved()->create(['disaster_type' => DisasterType::Flood]);
+    Incident::factory()->resolved()->create(['disaster_type' => DisasterType::Fire]);
+    Incident::factory()->create(['status' => IncidentStatus::Rejected, 'disaster_type' => DisasterType::Flood]);
+
+    $this->getJson('/api/v1/incidents')
+        ->assertOk()
+        ->assertJsonPath('status_counts', [
+            'all' => 4,
+            'unverified' => 1,
+            'verified' => 2,
+            'resolution_submitted' => 1,
+            'resolved' => 2,
+        ]);
+
+    $this->getJson('/api/v1/incidents?type=flood&status=resolved')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('status_counts', [
+            'all' => 3,
+            'unverified' => 1,
+            'verified' => 1,
+            'resolution_submitted' => 1,
+            'resolved' => 1,
+        ]);
+});
+
+test('incidents endpoints expose is_confirmed flag for the authenticated user', function () {
+    $citizen = User::factory()->create();
+    $otherCitizen = User::factory()->create();
+    $token = $citizen->createToken('test')->plainTextToken;
+    $otherToken = $otherCitizen->createToken('other')->plainTextToken;
+
+    $incident = Incident::factory()->verified()->create([
+        'latitude' => -6.2088000,
+        'longitude' => 106.8456000,
+    ]);
+
+    $this->getJson("/api/v1/incidents/{$incident->id}")
+        ->assertOk()
+        ->assertJsonPath('data.is_confirmed', false);
+
+    $this->withToken($token)
+        ->postJson("/api/v1/incidents/{$incident->id}/confirm")
+        ->assertOk()
+        ->assertJsonPath('data.confirmed', true)
+        ->assertJsonPath('data.confirmations_count', 1);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/incidents')
+        ->assertOk()
+        ->assertJsonPath('data.0.is_confirmed', true);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/incidents/map')
+        ->assertOk()
+        ->assertJsonPath('data.0.is_confirmed', true);
+
+    $this->withToken($token)
+        ->getJson('/api/v1/incidents/nearby?lat=-6.2089&lng=106.8457&radius=500')
+        ->assertOk()
+        ->assertJsonPath('data.0.is_confirmed', true);
+
+    $this->withToken($token)
+        ->getJson("/api/v1/incidents/{$incident->id}")
+        ->assertOk()
+        ->assertJsonPath('data.is_confirmed', true);
+
+    auth()->forgetGuards();
+
+    $this->withToken($otherToken)
+        ->getJson("/api/v1/incidents/{$incident->id}")
+        ->assertOk()
+        ->assertJsonPath('data.is_confirmed', false);
+
+    auth()->forgetGuards();
+
+    $this->withToken($token)
+        ->postJson("/api/v1/incidents/{$incident->id}/confirm")
+        ->assertOk()
+        ->assertJsonPath('data.confirmed', false);
+
+    $this->withToken($token)
+        ->getJson("/api/v1/incidents/{$incident->id}")
+        ->assertOk()
+        ->assertJsonPath('data.is_confirmed', false);
+});

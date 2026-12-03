@@ -40,6 +40,7 @@ class IncidentResource extends JsonResource
             'status_label' => $this->status->label(),
             'reports_count' => $this->whenCounted('reports'),
             'confirmations_count' => $this->whenCounted('confirmations'),
+            'is_confirmed' => (bool) ($this->getAttribute('is_confirmed') ?? false),
             'distance_meters' => $this->whenHas('distance_meters'),
             'verified_at' => $this->verified_at?->toIso8601String(),
             'resolved_at' => $this->resolved_at?->toIso8601String(),

@@ -273,6 +273,13 @@ components:
                 reports_count:
                     type: integer
                     example: 3
+                confirmations_count:
+                    type: integer
+                    example: 2
+                is_confirmed:
+                    type: boolean
+                    description: Menandakan apakah user yang sedang login telah mengonfirmasi insiden ini (selalu `false` jika tidak terautentikasi).
+                    example: false
                 verified_at:
                     type: string
                     format: date-time
@@ -566,7 +573,7 @@ paths:
                         application/json:
                             schema:
                                 type: object
-                                required: [data, links, meta]
+                                required: [data, links, meta, status_counts]
                                 properties:
                                     data:
                                         type: array
@@ -576,6 +583,25 @@ paths:
                                         $ref: '#/components/schemas/PaginationLinks'
                                     meta:
                                         $ref: '#/components/schemas/PaginationMeta'
+                                    status_counts:
+                                        type: object
+                                        required: [all, unverified, verified, resolution_submitted, resolved]
+                                        properties:
+                                            all:
+                                                type: integer
+                                                example: 5
+                                            unverified:
+                                                type: integer
+                                                example: 2
+                                            verified:
+                                                type: integer
+                                                example: 2
+                                            resolution_submitted:
+                                                type: integer
+                                                example: 1
+                                            resolved:
+                                                type: integer
+                                                example: 3
 
     /incidents/map:
         get:
